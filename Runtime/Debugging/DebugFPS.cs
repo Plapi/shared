@@ -7,6 +7,7 @@ namespace com.Plapamaru.Shared.Debugging
         [SerializeField] private float _refreshInterval = 0.5f;
         [SerializeField] private int _warningThreshold = 30;
         [SerializeField] private int _criticalThreshold = 15;
+        [SerializeField] private TextAnchor _anchor = TextAnchor.UpperLeft;
 
         private GUIStyle _shadowStyle;
         private GUIStyle _textStyle;
@@ -17,6 +18,12 @@ namespace com.Plapamaru.Shared.Debugging
         private string _label = "0";
 
         public int FPS => _fps;
+
+        public TextAnchor Anchor
+        {
+            get => _anchor;
+            set => _anchor = value;
+        }
 
         private void Update()
         {
@@ -35,7 +42,12 @@ namespace com.Plapamaru.Shared.Debugging
         {
             EnsureStyles();
 
-            Rect rect = new Rect(0.05f * Screen.width, 0.02f * Screen.height, Screen.width, _fontSize);
+            Rect safe = Screen.safeArea;
+            float marginX = 0.05f * Screen.width;
+            float marginY = 0.02f * Screen.height;
+            Rect rect = new Rect(safe.x + marginX, Screen.height - safe.yMax + marginY, safe.width - 2f * marginX, safe.height - 2f * marginY);
+            _shadowStyle.alignment = _anchor;
+            _textStyle.alignment = _anchor;
             GUI.Label(rect, _label, _shadowStyle);
 
             float offset = 0.07f * _fontSize;

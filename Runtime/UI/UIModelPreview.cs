@@ -1,0 +1,320 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace com.Plapamaru.Shared.UI
+{
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(RawImage))]
+    [AddComponentMenu("UI/Model Preview")]
+    public class UIModelPreview : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        private const int FitSides = 24;
+        private const int MaxTextureSize = 2048;
+        private const float FlickWindow = 0.08f;
+
+        [Tooltip("Layer of the preview stage. The model is moved to it and the preview camera renders only it.")]
+        [SerializeField] private int _layer;
+        [Tooltip("Where the stage is placed in the world, far from anything the main camera sees.")]
+        [SerializeField] private Vector3 _stagePosition = new Vector3(0f, -5000f, 0f);
+        [SerializeField, Range(5f, 90f)] private float _fieldOfView = 25f;
+        [Tooltip("Camera angle looking down on the model.")]
+        [SerializeField, Range(-89f, 89f)] private float _pitch = 18f;
+        [Tooltip("Model yaw when it is shown.")]
+        [SerializeField] private float _startYaw = 145f;
+        [Tooltip("Empty margin around the model, as a fraction of the frame on each side. The fit covers every yaw, so the model never leaves the frame.")]
+        [SerializeField, Range(0f, 0.4f)] private float _padding = 0.04f;
+        [Tooltip("Moves the model in the frame, as a fraction of the frame height (positive = up).")]
+        [SerializeField, Range(-0.5f, 0.5f)] private float _offsetY;
+        [Tooltip("Degrees turned by dragging across the whole width of the image.")]
+        [SerializeField] private float _dragDegrees = 360f;
+        [Tooltip("How fast the spin left after a drag slows down.")]
+        [SerializeField, Min(0f)] private float _inertiaDamping = 3f;
+        [SerializeField, Min(0f)] private float _maxSpinSpeed = 1080f;
+        [Tooltip("Degrees per second the model turns on its own when nobody drags it (0 = off).")]
+        [SerializeField] private float _idleSpeed = 12f;
+        [Tooltip("Seconds after a drag before the idle spin comes back.")]
+        [SerializeField, Min(0f)] private float _idleDelay = 2f;
+        [SerializeField, Min(0f)] private float _idleBlend = 1f;
+        [SerializeField, Range(0.25f, 2f)] private float _resolutionScale = 1f;
+        [SerializeField] private int _antiAliasing = 4;
+
+        private RawImage _image;
+        private Transform _stage;
+        private Transform _pivot;
+        private Camera _camera;
+        private RenderTexture _texture;
+        private GameObject _model;
+        private Canvas _canvas;
+        private float _yaw;
+        private float _velocity;
+        private float _idle;
+        private float _sinceDrag = float.MaxValue;
+        private float _lastDragTime;
+        private bool _dragging;
+
+        public GameObject Model => _model;
+        public Camera Camera => _camera;
+
+        public float Yaw
+        {
+            get => _yaw;
+            set
+            {
+                _yaw = value;
+                ApplyYaw();
+            }
+        }
+
+        private void Awake()
+        {
+            _image = GetComponent<RawImage>();
+        }
+
+        private void OnEnable()
+        {
+            _canvas = GetComponentInParent<Canvas>();
+            if (_camera != null)
+                _camera.enabled = _model != null;
+            UpdateTexture();
+        }
+
+        private void OnDisable()
+        {
+            if (_camera != null)
+                _camera.enabled = false;
+            ReleaseTexture();
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseTexture();
+            if (_stage != null)
+                Destroy(_stage.gameObject);
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (isActiveAndEnabled)
+                UpdateTexture();
+        }
+
+        private void Update()
+        {
+            if (_model == null || _dragging)
+                return;
+            float delta = Time.unscaledDeltaTime;
+            _sinceDrag += delta;
+            _velocity *= Mathf.Exp(-_inertiaDamping * delta);
+            float idleTarget = _sinceDrag >= _idleDelay ? 1f : 0f;
+            _idle = _idleBlend > 0f ? Mathf.MoveTowards(_idle, idleTarget, delta / _idleBlend) : idleTarget;
+            _yaw += (_velocity + _idleSpeed * _idle) * delta;
+            ApplyYaw();
+        }
+
+        public void Show(GameObject model, bool resetYaw = true)
+        {
+            Clear();
+            if (model == null)
+                return;
+            EnsureStage();
+            _model = model;
+            foreach (Transform child in model.GetComponentsInChildren<Transform>(true))
+                child.gameObject.layer = _layer;
+            model.transform.SetParent(_pivot, false);
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
+            if (resetYaw)
+            {
+                _yaw = _startYaw;
+                _velocity = 0f;
+                _idle = 0f;
+                _sinceDrag = 0f;
+            }
+            Frame();
+            ApplyYaw();
+            _camera.enabled = isActiveAndEnabled;
+            UpdateTexture();
+        }
+
+        public void Clear()
+        {
+            if (_model != null)
+                Destroy(_model);
+            _model = null;
+            if (_camera != null)
+                _camera.enabled = false;
+            if (_image != null)
+                _image.enabled = false;
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (_model == null)
+                return;
+            _dragging = true;
+            _velocity = 0f;
+            _idle = 0f;
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!_dragging)
+                return;
+            float width = ((RectTransform)transform).rect.width * (_canvas != null ? _canvas.scaleFactor : 1f);
+            if (width <= 0f)
+                return;
+            float degrees = -eventData.delta.x / width * _dragDegrees;
+            _yaw += degrees;
+            ApplyYaw();
+            float delta = Mathf.Max(Time.unscaledDeltaTime, 0.001f);
+            _velocity = Mathf.Clamp(Mathf.Lerp(_velocity, degrees / delta, 0.5f), -_maxSpinSpeed, _maxSpinSpeed);
+            _lastDragTime = Time.unscaledTime;
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (!_dragging)
+                return;
+            _dragging = false;
+            _sinceDrag = 0f;
+            if (Time.unscaledTime - _lastDragTime > FlickWindow)
+                _velocity = 0f;
+        }
+
+        private void EnsureStage()
+        {
+            if (_stage != null)
+                return;
+            _stage = new GameObject($"{name} Stage").transform;
+            _stage.position = _stagePosition;
+            _pivot = new GameObject("Pivot").transform;
+            _pivot.SetParent(_stage, false);
+            var cameraObject = new GameObject("Camera");
+            cameraObject.transform.SetParent(_stage, false);
+            _camera = cameraObject.AddComponent<Camera>();
+            _camera.enabled = false;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = Color.clear;
+            _camera.cullingMask = 1 << _layer;
+            _camera.fieldOfView = _fieldOfView;
+            _camera.allowHDR = false;
+            _camera.useOcclusionCulling = false;
+            _camera.depth = -100f;
+        }
+
+        private void Frame()
+        {
+            var points = new List<Vector3>();
+            Matrix4x4 toModel = _model.transform.worldToLocalMatrix;
+            foreach (MeshFilter filter in _model.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == null)
+                    continue;
+                Bounds bounds = filter.sharedMesh.bounds;
+                Matrix4x4 matrix = toModel * filter.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+                    points.Add(matrix.MultiplyPoint3x4(bounds.min + Vector3.Scale(bounds.size, corner)));
+                }
+            }
+            if (points.Count == 0)
+                return;
+
+            Vector3 min = points[0], max = points[0];
+            foreach (Vector3 point in points)
+            {
+                min = Vector3.Min(min, point);
+                max = Vector3.Max(max, point);
+            }
+            Vector3 center = (min + max) * 0.5f;
+            float radius = 0f;
+            foreach (Vector3 point in points)
+                radius = Mathf.Max(radius, new Vector2(point.x - center.x, point.z - center.z).magnitude);
+            _model.transform.localPosition = new Vector3(-center.x, -center.y, -center.z);
+
+            Quaternion rotation = Quaternion.Euler(_pitch, 0f, 0f);
+            Quaternion inverse = Quaternion.Inverse(rotation);
+            Vector2 size = ((RectTransform)transform).rect.size;
+            float aspect = size.y > 0f ? size.x / size.y : 1f;
+            float tanFullV = Mathf.Tan(_fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float frame = 1f - 2f * _padding;
+            float tanV = tanFullV * frame;
+            float tanH = tanFullV * aspect * frame;
+            float halfHeight = (max.y - min.y) * 0.5f;
+            float maxH = float.MinValue, minH = float.MaxValue, maxV = float.MinValue, minV = float.MaxValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < FitSides; i++)
+            {
+                float angle = i * Mathf.PI * 2f / FitSides;
+                var ring = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                foreach (float y in new[] { -halfHeight, halfHeight })
+                {
+                    Vector3 local = inverse * new Vector3(ring.x, y, ring.z);
+                    minZ = Mathf.Min(minZ, local.z);
+                    maxZ = Mathf.Max(maxZ, local.z);
+                    maxH = Mathf.Max(maxH, local.x - tanH * local.z);
+                    minH = Mathf.Min(minH, local.x + tanH * local.z);
+                    maxV = Mathf.Max(maxV, local.y - tanV * local.z);
+                    minV = Mathf.Min(minV, local.y + tanV * local.z);
+                }
+            }
+            float distance = Mathf.Max((maxH - minH) / (2f * tanH), (maxV - minV) / (2f * tanV));
+            float depth = (minZ + maxZ) * 0.5f + distance;
+            var position = new Vector3((maxH + minH) * 0.5f, (maxV + minV) * 0.5f - _offsetY * 2f * depth * tanFullV, -distance);
+            _camera.transform.SetLocalPositionAndRotation(rotation * position, rotation);
+            _camera.fieldOfView = _fieldOfView;
+            _camera.nearClipPlane = Mathf.Max(0.01f, distance - radius * 2f - halfHeight * 2f);
+            _camera.farClipPlane = distance + radius * 2f + halfHeight * 2f;
+        }
+
+        private void ApplyYaw()
+        {
+            _yaw = Mathf.Repeat(_yaw, 360f);
+            if (_pivot != null)
+                _pivot.localRotation = Quaternion.Euler(0f, _yaw, 0f);
+        }
+
+        private void UpdateTexture()
+        {
+            if (_image == null)
+                return;
+            if (_model == null || _camera == null)
+            {
+                _image.enabled = false;
+                return;
+            }
+            Vector2 size = ((RectTransform)transform).rect.size * ((_canvas != null ? _canvas.scaleFactor : 1f) * _resolutionScale);
+            int width = Mathf.Clamp(Mathf.RoundToInt(size.x), 16, MaxTextureSize);
+            int height = Mathf.Clamp(Mathf.RoundToInt(size.y), 16, MaxTextureSize);
+            if (_texture == null || _texture.width != width || _texture.height != height)
+            {
+                ReleaseTexture();
+                _texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
+                {
+                    name = $"{name} Preview",
+                    antiAliasing = Mathf.Max(1, _antiAliasing)
+                };
+                _texture.Create();
+                Frame();
+            }
+            _camera.targetTexture = _texture;
+            _image.texture = _texture;
+            _image.enabled = true;
+        }
+
+        private void ReleaseTexture()
+        {
+            if (_camera != null)
+                _camera.targetTexture = null;
+            if (_image != null)
+                _image.texture = null;
+            if (_texture == null)
+                return;
+            _texture.Release();
+            Destroy(_texture);
+            _texture = null;
+        }
+    }
+}

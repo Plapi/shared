@@ -36,6 +36,10 @@ namespace com.Plapamaru.Shared.Region
             string native = Android.CountryCode();
             if (native != null)
                 return native;
+#elif UNITY_EDITOR_OSX
+            string native = MacLocale.CountryCode();
+            if (native != null)
+                return native;
 #endif
             return FromCulture();
         }
@@ -62,6 +66,42 @@ namespace com.Plapamaru.Shared.Region
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")]
         private static extern string PlapamaruRegion_CountryCode();
+#endif
+
+#if UNITY_EDITOR_OSX
+        private static class MacLocale
+        {
+            public static string CountryCode()
+            {
+                try
+                {
+                    using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("defaults", "read -g AppleLocale")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true
+                    });
+                    string locale = process.StandardOutput.ReadToEnd().Trim();
+                    process.WaitForExit(1000);
+                    return Parse(locale);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"macOS region unavailable: {e.Message}");
+                    return null;
+                }
+            }
+
+            private static string Parse(string locale)
+            {
+                int region = locale.IndexOf("rg=", StringComparison.Ordinal);
+                if (region >= 0 && locale.Length >= region + 5)
+                    return Normalize(locale.Substring(region + 3, 2));
+
+                int separator = locale.IndexOf('_');
+                return separator >= 0 && locale.Length >= separator + 3 ? Normalize(locale.Substring(separator + 1, 2)) : null;
+            }
+        }
 #endif
 
 #if UNITY_ANDROID && !UNITY_EDITOR

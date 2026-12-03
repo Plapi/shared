@@ -30,6 +30,14 @@ namespace com.Plapamaru.Shared.UI
         [SerializeField] private UIEase _trailEase = UIEase.OutQuad;
         [SerializeField] private float _punchScale = 0.15f;
         [SerializeField, Min(0f)] private float _punchDuration = 0.25f;
+        [Tooltip("Used instead of Fill Duration / Fill Ease when the value goes up.")]
+        [SerializeField, Min(0f)] private float _riseDuration = 0.25f;
+        [SerializeField] private UIEase _riseEase = UIEase.OutCubic;
+        [Tooltip("Punch the target when a rise reaches its value.")]
+        [SerializeField] private bool _punchOnRise;
+        [Tooltip("Optional. Faded in and out while the value goes up (alpha peaks at Rise Flash Alpha mid-rise), e.g. a white copy of the fill under it.")]
+        [SerializeField] private Graphic _riseFlash;
+        [SerializeField, Range(0f, 1f)] private float _riseFlashAlpha = 0.6f;
 
         private float _shown;
         private float _fillFrom;
@@ -38,6 +46,7 @@ namespace com.Plapamaru.Shared.UI
         private float _trailFrom;
         private float _trailElapsed = float.MaxValue;
         private float _punchElapsed = float.MaxValue;
+        private bool _rising;
 
         public float Value => _value;
 
@@ -79,6 +88,8 @@ namespace com.Plapamaru.Shared.UI
                 _trailElapsed = float.MaxValue;
             }
 
+            _rising = value > _value;
+
             _fillFrom = _shown;
             _fillElapsed = 0f;
             _value = value;
@@ -89,15 +100,21 @@ namespace com.Plapamaru.Shared.UI
             float dt = Time.unscaledDeltaTime;
             bool changed = false;
 
-            if (_fillElapsed < _fillDuration)
+            float duration = _rising ? _riseDuration : _fillDuration;
+            if (_fillElapsed < duration)
             {
                 _fillElapsed += dt;
-                _shown = Mathf.LerpUnclamped(_fillFrom, _value, _fillEase.Evaluate(Mathf.Clamp01(_fillElapsed / _fillDuration)));
+                var ease = _rising ? _riseEase : _fillEase;
+                _shown = Mathf.LerpUnclamped(_fillFrom, _value, ease.Evaluate(Mathf.Clamp01(_fillElapsed / duration)));
+                if (_rising && _fillElapsed >= duration)
+                    EndRise();
                 changed = true;
             }
             else if (!Mathf.Approximately(_shown, _value))
             {
                 _shown = _value;
+                if (_rising)
+                    EndRise();
                 changed = true;
             }
 
@@ -119,8 +136,16 @@ namespace com.Plapamaru.Shared.UI
                 Apply();
         }
 
+        private void EndRise()
+        {
+            _rising = false;
+            if (_punchOnRise)
+                _punchElapsed = 0f;
+        }
+
         private void Snap()
         {
+            _rising = false;
             _shown = _trailShown = _value;
             _fillElapsed = _trailElapsed = _punchElapsed = float.MaxValue;
             Apply();
@@ -136,6 +161,14 @@ namespace com.Plapamaru.Shared.UI
                 var color = _lowOverlay.color;
                 color.a = 1f - _shown;
                 _lowOverlay.color = color;
+            }
+
+            if (_riseFlash != null)
+            {
+                float rise = _rising && _riseDuration > 0f ? Mathf.Clamp01(_fillElapsed / _riseDuration) : 1f;
+                var flash = _riseFlash.color;
+                flash.a = _rising ? Mathf.Sin(rise * Mathf.PI) * _riseFlashAlpha : 0f;
+                _riseFlash.color = flash;
             }
 
             if (_punchTarget != null)

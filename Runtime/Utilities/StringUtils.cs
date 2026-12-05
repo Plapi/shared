@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using UnityEngine.Networking;
 
 namespace com.Plapamaru.Shared.Utilities
@@ -9,11 +11,17 @@ namespace com.Plapamaru.Shared.Utilities
             long abs = value < 0 ? -value : value;
             return abs switch
             {
-                >= 1_000_000_000 => (value / 1_000_000_000D).ToString("0.#") + "B",
-                >= 1_000_000 => (value / 1_000_000D).ToString("0.#") + "M",
-                >= 1_000 => (value / 1_000D).ToString("0.#") + "K",
-                _ => value.ToString("N0")
+                >= 1_000_000_000 => Compact(value, 1_000_000_000D, "B"),
+                >= 1_000_000 => Compact(value, 1_000_000D, "M"),
+                >= 1_000 => Compact(value, 1_000D, "k"),
+                _ => value.ToString("N0", CultureInfo.InvariantCulture)
             };
+        }
+
+        private static string Compact(long value, double unit, string suffix)
+        {
+            var scaled = Math.Truncate(value / unit * 10D) / 10D;
+            return scaled.ToString("0.#", CultureInfo.InvariantCulture) + suffix;
         }
 
         public static string EscapeURL(string text)

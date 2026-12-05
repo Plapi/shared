@@ -20,7 +20,8 @@ namespace com.Plapamaru.Shared.Utilities
 
         private static string Compact(long value, double unit, string suffix)
         {
-            var scaled = Math.Truncate(value / unit * 10D) / 10D;
+            var scaled = value / unit;
+            scaled = Math.Abs(scaled) < 10D ? Math.Truncate(scaled * 10D) / 10D : Math.Truncate(scaled);
             return scaled.ToString("0.#", CultureInfo.InvariantCulture) + suffix;
         }
 

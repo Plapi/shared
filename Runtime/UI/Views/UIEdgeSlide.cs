@@ -50,6 +50,13 @@ namespace com.Plapamaru.Shared.UI
             }
         }
 
+        public void Recapture()
+        {
+            Cancel();
+            _captured = false;
+            Capture();
+        }
+
         public override void SetShown()
         {
             Cancel();

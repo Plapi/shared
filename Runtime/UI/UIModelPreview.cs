@@ -39,6 +39,11 @@ namespace com.Plapamaru.Shared.UI
         [SerializeField, Min(0f)] private float _idleBlend = 1f;
         [SerializeField, Range(0.25f, 2f)] private float _resolutionScale = 1f;
         [SerializeField] private int _antiAliasing = 4;
+        [Tooltip("Soft blob drawn flat under the model so it sits on the ground (empty = none).")]
+        [SerializeField] private Sprite _shadowSprite;
+        [SerializeField] private Color _shadowColor = new Color(0f, 0f, 0f, 0.55f);
+        [Tooltip("Shadow size relative to the model footprint (x = width, y = length).")]
+        [SerializeField] private Vector2 _shadowScale = new Vector2(1.4f, 1.25f);
 
         private RawImage _image;
         private Transform _stage;
@@ -46,6 +51,7 @@ namespace com.Plapamaru.Shared.UI
         private Camera _camera;
         private RenderTexture _texture;
         private GameObject _model;
+        private SpriteRenderer _shadow;
         private Canvas _canvas;
         private float _yaw;
         private float _velocity;
@@ -230,6 +236,7 @@ namespace com.Plapamaru.Shared.UI
                 max = Vector3.Max(max, point);
             }
             Vector3 center = (min + max) * 0.5f;
+            PlaceShadow(min, max);
             float radius = 0f;
             foreach (Vector3 point in points)
                 radius = Mathf.Max(radius, new Vector2(point.x - center.x, point.z - center.z).magnitude);
@@ -267,6 +274,29 @@ namespace com.Plapamaru.Shared.UI
             _camera.fieldOfView = _fieldOfView;
             _camera.nearClipPlane = Mathf.Max(0.01f, distance - radius * 2f - halfHeight * 2f);
             _camera.farClipPlane = distance + radius * 2f + halfHeight * 2f;
+        }
+
+        private void PlaceShadow(Vector3 min, Vector3 max)
+        {
+            if (_shadowSprite == null)
+                return;
+            if (_shadow == null || _shadow.transform.parent != _model.transform)
+            {
+                var shadowObject = new GameObject("Shadow");
+                shadowObject.layer = _layer;
+                shadowObject.transform.SetParent(_model.transform, false);
+                _shadow = shadowObject.AddComponent<SpriteRenderer>();
+            }
+            _shadow.sprite = _shadowSprite;
+            _shadow.color = _shadowColor;
+            Vector3 size = _shadowSprite.bounds.size;
+            Transform shadowTransform = _shadow.transform;
+            shadowTransform.localPosition = new Vector3((min.x + max.x) * 0.5f, min.y + 0.01f, (min.z + max.z) * 0.5f);
+            shadowTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowTransform.localScale = new Vector3(
+                size.x > 0f ? (max.x - min.x) * _shadowScale.x / size.x : 1f,
+                size.y > 0f ? (max.z - min.z) * _shadowScale.y / size.y : 1f,
+                1f);
         }
 
         private void ApplyYaw()

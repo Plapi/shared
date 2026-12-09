@@ -92,6 +92,14 @@ namespace com.Plapamaru.Shared.Pooling
                 Instance.GetPool(prefab).Prewarm(count);
         }
 
+        public static void Clear(GameObject prefab)
+        {
+            if (prefab == null || !Application.isPlaying || !HasInstance())
+                return;
+            if (Instance._poolsByPrefab.Remove(prefab, out Pool pool))
+                pool.Clear();
+        }
+
         protected override void Awake()
         {
             base.Awake();
@@ -205,6 +213,22 @@ namespace com.Plapamaru.Shared.Pooling
                 instance.SetActive(false);
                 instance.transform.SetParent(_root, false);
                 Push(instance);
+            }
+
+            public void Clear()
+            {
+                var owned = new List<GameObject>();
+                foreach (KeyValuePair<GameObject, Pool> pair in _owners)
+                {
+                    if (pair.Value == this)
+                        owned.Add(pair.Key);
+                }
+                foreach (GameObject instance in owned)
+                    _owners.Remove(instance);
+                _available.Clear();
+                _availableSet.Clear();
+                if (_root != null)
+                    Object.Destroy(_root.gameObject);
             }
 
             private GameObject Create()

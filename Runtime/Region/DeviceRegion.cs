@@ -24,6 +24,15 @@ namespace com.Plapamaru.Shared.Region
             "CH"
         };
 
+        private static readonly string[] LeftHandTrafficCountries =
+        {
+            "GB", "IE", "IM", "JE", "GG", "MT", "CY",
+            "IN", "PK", "BD", "LK", "NP", "BT", "MV", "JP", "TH", "MY", "SG", "BN", "ID", "TL", "HK", "MO",
+            "AU", "NZ", "PG", "FJ", "SB", "TO", "WS", "KI", "NR", "TV", "CK", "NU", "NF", "CX", "CC", "PN", "TK",
+            "ZA", "NA", "BW", "ZW", "ZM", "MW", "MZ", "TZ", "KE", "UG", "LS", "SZ", "MU", "SC", "SH",
+            "JM", "BB", "TT", "BS", "GY", "SR", "AG", "DM", "GD", "KN", "LC", "VC", "AI", "BM", "KY", "MS", "TC", "VG", "VI", "FK"
+        };
+
         private static string _countryCode;
 
         public static string CountryCode => _countryCode ??= Detect() ?? string.Empty;
@@ -34,6 +43,8 @@ namespace com.Plapamaru.Shared.Region
 
         public static bool IsUnitedStates => IsUnitedStatesIn(CountryCode);
 
+        public static bool DrivesOnLeft => DrivesOnLeftIn(CountryCode);
+
         public static bool UsesMilesPerHourIn(string countryCode)
         {
             return !string.IsNullOrEmpty(countryCode) && Array.IndexOf(MilesPerHourCountries, countryCode.ToUpperInvariant()) >= 0;
@@ -42,6 +53,11 @@ namespace com.Plapamaru.Shared.Region
         public static bool NeedsPrivacyConsentIn(string countryCode)
         {
             return string.IsNullOrEmpty(countryCode) || Array.IndexOf(PrivacyConsentCountries, countryCode.ToUpperInvariant()) >= 0;
+        }
+
+        public static bool DrivesOnLeftIn(string countryCode)
+        {
+            return !string.IsNullOrEmpty(countryCode) && Array.IndexOf(LeftHandTrafficCountries, countryCode.ToUpperInvariant()) >= 0;
         }
 
         public static bool IsUnitedStatesIn(string countryCode)

@@ -1,0 +1,25 @@
+{
+    "name": "Shared.Analytics.Mixpanel",
+    "rootNamespace": "com.Plapamaru.Shared.Analytics",
+    "references": [
+        "Shared",
+        "Mixpanel"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "SHARED_MIXPANEL"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.mixpanel.unity",
+            "expression": "3.0.0",
+            "define": "SHARED_MIXPANEL"
+        }
+    ],
+    "noEngineReferences": false
+}

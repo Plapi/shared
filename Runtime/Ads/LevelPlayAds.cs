@@ -24,6 +24,8 @@ namespace com.Plapamaru.Shared.Ads
         private int _loadFailures;
         private int _initFailures;
 
+        public static event Action<AdImpression> Impression;
+
         public bool IsInitialized => _initialized;
         public bool IsRewardedReady => _rewarded != null && _rewarded.IsAdReady();
 
@@ -32,6 +34,7 @@ namespace com.Plapamaru.Shared.Ads
         {
             _initStarted = false;
             _initialized = false;
+            Impression = null;
         }
 
         public static void SetPrivacy(AdsPrivacy privacy)
@@ -190,8 +193,11 @@ namespace com.Plapamaru.Shared.Ads
 
         private static void OnImpressionDataReady(LevelPlayImpressionData data)
         {
-            if (data != null)
-                Debug.Log($"Ad revenue: {data.AdNetwork} {data.AdFormat} {data.Revenue}");
+            if (data == null)
+                return;
+            Debug.Log($"Ad revenue: {data.AdNetwork} {data.AdFormat} {data.Revenue}");
+            var impression = new AdImpression(data.AdNetwork, data.AdFormat, data.Revenue ?? 0d, data.Precision, data.Country);
+            UniTask.Post(() => Impression?.Invoke(impression));
         }
 
         private void OnDestroy()

@@ -17,13 +17,20 @@ namespace com.Plapamaru.Shared.Purchasing
 
         public string ProductId { get; }
         public string TransactionId { get; }
+        public string Receipt { get; }
+        public decimal Price { get; }
+        public string Currency { get; }
 
         internal StorePurchase(PendingOrder order)
         {
             Order = order;
             var items = order.CartOrdered?.Items();
-            ProductId = items != null && items.Count > 0 ? items[0].Product?.definition?.id : null;
+            var product = items != null && items.Count > 0 ? items[0].Product : null;
+            ProductId = product?.definition?.id;
             TransactionId = order.Info?.TransactionID;
+            Receipt = order.Info?.Receipt;
+            Price = product?.metadata?.localizedPrice ?? 0m;
+            Currency = product?.metadata?.isoCurrencyCode;
         }
     }
 

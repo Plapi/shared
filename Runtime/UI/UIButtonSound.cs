@@ -38,7 +38,7 @@ namespace com.Plapamaru.Shared.UI
 
         private void Play()
         {
-            if (_clip != null && AudioManager.HasInstance())
+            if (enabled && _clip != null && AudioManager.HasInstance())
                 AudioManager.Instance.PlayEffect(_clip);
         }
     }

@@ -18,6 +18,10 @@ namespace com.Plapamaru.Shared.Audio
         private int _playlistIndex = -1;
         private bool _playlistPlaying;
         private bool _suspended;
+        private float _musicVolume = 1f;
+        private float _musicScale = 1f;
+        private float _musicScaleTarget = 1f;
+        private float _musicScaleSpeed;
 
         protected override void Awake()
         {
@@ -60,6 +64,12 @@ namespace com.Plapamaru.Shared.Audio
 
         private void Update()
         {
+            if (!Mathf.Approximately(_musicScale, _musicScaleTarget))
+            {
+                _musicScale = Mathf.MoveTowards(_musicScale, _musicScaleTarget, _musicScaleSpeed * Time.unscaledDeltaTime);
+                ApplyMusicVolume();
+            }
+
             if (_playlistPlaying && !_suspended && !_music.isPlaying)
                 PlayPlaylistTrack(_playlistIndex + 1);
         }
@@ -77,7 +87,7 @@ namespace com.Plapamaru.Shared.Audio
                 return;
 
             _music.clip = clip;
-            _music.volume = volume;
+            SetMusicVolume(volume);
             if (clip != null)
                 _music.Play();
             else
@@ -92,7 +102,7 @@ namespace com.Plapamaru.Shared.Audio
                 return;
             }
 
-            _music.volume = volume;
+            SetMusicVolume(volume);
             if (clips == _playlist)
             {
                 if (!_playlistPlaying)
@@ -109,6 +119,30 @@ namespace com.Plapamaru.Shared.Audio
             _playlistPlaying = false;
             _music.Stop();
             _music.clip = null;
+        }
+
+        public void SetMusicScale(float scale, float fadeDuration = 0f)
+        {
+            _musicScaleTarget = Mathf.Clamp01(scale);
+            if (fadeDuration > 0f)
+            {
+                _musicScaleSpeed = Mathf.Abs(_musicScaleTarget - _musicScale) / fadeDuration;
+                return;
+            }
+
+            _musicScale = _musicScaleTarget;
+            ApplyMusicVolume();
+        }
+
+        private void SetMusicVolume(float volume)
+        {
+            _musicVolume = volume;
+            ApplyMusicVolume();
+        }
+
+        private void ApplyMusicVolume()
+        {
+            _music.volume = _musicVolume * _musicScale;
         }
 
         public float GetVolume(string parameter)

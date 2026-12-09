@@ -14,6 +14,10 @@ namespace com.Plapamaru.Shared.Audio
         private AudioSource[] _effects;
         private AudioSource _music;
         private int _nextEffect;
+        private IReadOnlyList<AudioClip> _playlist;
+        private int _playlistIndex = -1;
+        private bool _playlistPlaying;
+        private bool _suspended;
 
         protected override void Awake()
         {
@@ -54,8 +58,21 @@ namespace com.Plapamaru.Shared.Audio
             source.Play();
         }
 
+        private void Update()
+        {
+            if (_playlistPlaying && !_suspended && !_music.isPlaying)
+                PlayPlaylistTrack(_playlistIndex + 1);
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _suspended = paused;
+        }
+
         public void PlayMusic(AudioClip clip, float volume = 1f)
         {
+            _playlistPlaying = false;
+            _music.loop = true;
             if (_music.clip == clip && _music.isPlaying)
                 return;
 
@@ -67,8 +84,29 @@ namespace com.Plapamaru.Shared.Audio
                 _music.Stop();
         }
 
+        public void PlayMusic(IReadOnlyList<AudioClip> clips, float volume = 1f)
+        {
+            if (clips == null || clips.Count == 0)
+            {
+                StopMusic();
+                return;
+            }
+
+            _music.volume = volume;
+            if (clips == _playlist)
+            {
+                if (!_playlistPlaying)
+                    PlayPlaylistTrack(_playlistIndex + 1);
+                return;
+            }
+
+            _playlist = clips;
+            PlayPlaylistTrack(Random.Range(0, clips.Count));
+        }
+
         public void StopMusic()
         {
+            _playlistPlaying = false;
             _music.Stop();
             _music.clip = null;
         }
@@ -92,6 +130,15 @@ namespace com.Plapamaru.Shared.Audio
 
             if (!_config.Mixer.SetFloat(parameter, Mathf.Log10(Mathf.Max(volume, MinVolume)) * 20f))
                 Debug.LogWarning($"{nameof(AudioManager)}: '{parameter}' is not an exposed parameter of {_config.Mixer.name}.", this);
+        }
+
+        private void PlayPlaylistTrack(int index)
+        {
+            _playlistIndex = index % _playlist.Count;
+            _playlistPlaying = true;
+            _music.loop = _playlist.Count == 1;
+            _music.clip = _playlist[_playlistIndex];
+            _music.Play();
         }
 
         private AudioSource NextEffectSource()

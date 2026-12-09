@@ -15,15 +15,38 @@ namespace com.Plapamaru.Shared.Region
             "LR", "MH", "FM", "PW", "WS"
         };
 
+        private static readonly string[] PrivacyConsentCountries =
+        {
+            "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
+            "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+            "IS", "LI", "NO",
+            "GB", "IM", "JE", "GG", "GI",
+            "CH"
+        };
+
         private static string _countryCode;
 
         public static string CountryCode => _countryCode ??= Detect() ?? string.Empty;
 
         public static bool UsesMilesPerHour => UsesMilesPerHourIn(CountryCode);
 
+        public static bool NeedsPrivacyConsent => NeedsPrivacyConsentIn(CountryCode);
+
+        public static bool IsUnitedStates => IsUnitedStatesIn(CountryCode);
+
         public static bool UsesMilesPerHourIn(string countryCode)
         {
             return !string.IsNullOrEmpty(countryCode) && Array.IndexOf(MilesPerHourCountries, countryCode.ToUpperInvariant()) >= 0;
+        }
+
+        public static bool NeedsPrivacyConsentIn(string countryCode)
+        {
+            return string.IsNullOrEmpty(countryCode) || Array.IndexOf(PrivacyConsentCountries, countryCode.ToUpperInvariant()) >= 0;
+        }
+
+        public static bool IsUnitedStatesIn(string countryCode)
+        {
+            return string.Equals(countryCode, "US", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Detect()

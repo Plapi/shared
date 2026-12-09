@@ -1,0 +1,32 @@
+{
+    "name": "Shared.Ads",
+    "rootNamespace": "com.Plapamaru.Shared.Ads",
+    "references": [
+        "Shared",
+        "UniTask",
+        "Unity.LevelPlay"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "SHARED_UNITASK",
+        "SHARED_LEVELPLAY"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.unitask",
+            "expression": "2.0.0",
+            "define": "SHARED_UNITASK"
+        },
+        {
+            "name": "com.unity.services.levelplay",
+            "expression": "9.5.0",
+            "define": "SHARED_LEVELPLAY"
+        }
+    ],
+    "noEngineReferences": false
+}

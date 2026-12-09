@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Purchasing;
+
+namespace com.Plapamaru.Shared.Purchasing
+{
+    public class UnityIAPStore : MonoBehaviour
+    {
+        private static readonly float[] RetryDelays = { 2f, 4f, 8f, 16f, 32f, 64f };
+
+        private readonly List<StorePurchase> _unclaimed = new List<StorePurchase>();
+        private StoreController _store;
+        private List<ProductDefinition> _definitions;
+        private UniTaskCompletionSource<PurchaseResult> _buying;
+        private string _buyingId;
+
+        public bool IsReady { get; private set; }
+        public bool HasUnclaimed => _unclaimed.Count > 0;
+
+        public event Action ProductsChanged;
+        public event Action Unclaimed;
+
+        public void Init(IReadOnlyList<string> consumableIds)
+        {
+            if (_store != null)
+                return;
+            _definitions = new List<ProductDefinition>();
+            var seen = new HashSet<string>();
+            foreach (var id in consumableIds)
+            {
+                if (!string.IsNullOrEmpty(id) && seen.Add(id))
+                    _definitions.Add(new ProductDefinition(id, ProductType.Consumable));
+            }
+            _store = UnityIAPServices.StoreController();
+            _store.OnStoreConnected += OnStoreConnected;
+            _store.OnStoreDisconnected += OnStoreDisconnected;
+            _store.OnProductsFetched += OnProductsFetched;
+            _store.OnProductsFetchFailed += OnProductsFetchFailed;
+            _store.OnPurchasesFetched += OnPurchasesFetched;
+            _store.OnPurchasesFetchFailed += OnPurchasesFetchFailed;
+            _store.OnPurchasePending += OnPurchasePending;
+            _store.OnPurchaseConfirmed += OnPurchaseConfirmed;
+            _store.OnPurchaseFailed += OnPurchaseFailed;
+            _store.OnPurchaseDeferred += OnPurchaseDeferred;
+            _store.SetStoreReconnectionRetryPolicyOnDisconnection(new ExponentialBackOffRetryPolicy());
+            Connect(destroyCancellationToken).Forget();
+        }
+
+        public string Price(string productId)
+        {
+            var product = FindProduct(productId);
+            return product != null && product.availableToPurchase ? product.metadata?.localizedPriceString : null;
+        }
+
+        public async UniTask<PurchaseResult> Buy(string productId, CancellationToken cancellationToken)
+        {
+            var product = FindProduct(productId);
+            if (product == null || !product.availableToPurchase)
+                return new PurchaseResult(PurchaseStatus.Unavailable, message: $"Product {productId} is not available");
+            if (_buying != null)
+                return new PurchaseResult(PurchaseStatus.Failed, message: "Another purchase is in progress");
+            var buying = new UniTaskCompletionSource<PurchaseResult>();
+            _buying = buying;
+            _buyingId = productId;
+            try
+            {
+                _store.PurchaseProduct(product);
+                return await buying.Task.AttachExternalCancellation(cancellationToken);
+            }
+            finally
+            {
+                if (_buying == buying)
+                    _buying = null;
+            }
+        }
+
+        public bool TryTakeUnclaimed(out StorePurchase purchase)
+        {
+            purchase = _unclaimed.Count > 0 ? _unclaimed[0] : null;
+            if (purchase != null)
+                _unclaimed.RemoveAt(0);
+            return purchase != null;
+        }
+
+        public void Confirm(StorePurchase purchase)
+        {
+            if (_store != null && purchase != null)
+                _store.ConfirmPurchase(purchase.Order);
+        }
+
+        private Product FindProduct(string productId)
+        {
+            return IsReady && !string.IsNullOrEmpty(productId) ? _store.GetProductById(productId) : null;
+        }
+
+        private async UniTaskVoid Connect(CancellationToken cancellationToken)
+        {
+            var failures = 0;
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await _store.Connect().AsUniTask();
+                if (cancellationToken.IsCancellationRequested || _store.GetConnectionState() == ConnectionState.Connected)
+                    return;
+                var delay = RetryDelays[Mathf.Min(failures++, RetryDelays.Length - 1)];
+                if (await UniTask.Delay(TimeSpan.FromSeconds(delay), DelayType.Realtime, cancellationToken: cancellationToken).SuppressCancellationThrow())
+                    return;
+            }
+        }
+
+        private void OnStoreConnected()
+        {
+            if (_definitions.Count > 0)
+                _store.FetchProducts(_definitions, new ExponentialBackOffRetryPolicy());
+        }
+
+        private void OnStoreDisconnected(StoreConnectionFailureDescription failure)
+        {
+            Debug.LogWarning($"Store disconnected: {failure.Message}");
+        }
+
+        private void OnProductsFetched(List<Product> products)
+        {
+            IsReady = true;
+            ProductsChanged?.Invoke();
+            _store.FetchPurchases();
+        }
+
+        private void OnProductsFetchFailed(ProductFetchFailed failure)
+        {
+            Debug.LogWarning($"Store products fetch failed ({failure.FailedFetchProducts.Count}): {failure.FailureReason}");
+        }
+
+        private void OnPurchasesFetched(Orders orders)
+        {
+        }
+
+        private void OnPurchasesFetchFailed(PurchasesFetchFailureDescription failure)
+        {
+            Debug.LogWarning($"Store purchases fetch failed: {failure.Message}");
+        }
+
+        private void OnPurchasePending(PendingOrder order)
+        {
+            var purchase = new StorePurchase(order);
+            if (_buying != null && purchase.ProductId == _buyingId)
+            {
+                var buying = _buying;
+                _buying = null;
+                buying.TrySetResult(new PurchaseResult(PurchaseStatus.Purchased, purchase));
+                return;
+            }
+            if (_unclaimed.Exists(other => other.TransactionId == purchase.TransactionId))
+                return;
+            _unclaimed.Add(purchase);
+            Unclaimed?.Invoke();
+        }
+
+        private void OnPurchaseConfirmed(Order order)
+        {
+            if (order is FailedOrder failed)
+                Debug.LogWarning($"Store confirm failed: {failed.FailureReason} {failed.Details}");
+        }
+
+        private void OnPurchaseFailed(FailedOrder order)
+        {
+            Debug.LogWarning($"Store purchase failed: {order.FailureReason} {order.Details}");
+            if (IsBuying(order))
+                Finish(order.FailureReason == PurchaseFailureReason.UserCancelled ? PurchaseStatus.Cancelled : PurchaseStatus.Failed, order.Details);
+        }
+
+        private void OnPurchaseDeferred(DeferredOrder order)
+        {
+            if (IsBuying(order))
+                Finish(PurchaseStatus.Deferred, null);
+        }
+
+        private bool IsBuying(Order order)
+        {
+            if (_buying == null)
+                return false;
+            var items = order.CartOrdered?.Items();
+            return items == null || items.Count == 0 || items[0].Product?.definition?.id == _buyingId;
+        }
+
+        private void Finish(PurchaseStatus status, string message)
+        {
+            var buying = _buying;
+            _buying = null;
+            buying?.TrySetResult(new PurchaseResult(status, message: message));
+        }
+
+        private void OnDestroy()
+        {
+            Finish(PurchaseStatus.Failed, "Store closed");
+            if (_store == null)
+                return;
+            _store.OnStoreConnected -= OnStoreConnected;
+            _store.OnStoreDisconnected -= OnStoreDisconnected;
+            _store.OnProductsFetched -= OnProductsFetched;
+            _store.OnProductsFetchFailed -= OnProductsFetchFailed;
+            _store.OnPurchasesFetched -= OnPurchasesFetched;
+            _store.OnPurchasesFetchFailed -= OnPurchasesFetchFailed;
+            _store.OnPurchasePending -= OnPurchasePending;
+            _store.OnPurchaseConfirmed -= OnPurchaseConfirmed;
+            _store.OnPurchaseFailed -= OnPurchaseFailed;
+            _store.OnPurchaseDeferred -= OnPurchaseDeferred;
+        }
+    }
+}

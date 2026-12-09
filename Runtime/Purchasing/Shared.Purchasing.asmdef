@@ -1,0 +1,32 @@
+{
+    "name": "Shared.Purchasing",
+    "rootNamespace": "com.Plapamaru.Shared.Purchasing",
+    "references": [
+        "Shared",
+        "UniTask",
+        "Unity.Purchasing"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "SHARED_UNITASK",
+        "SHARED_PURCHASING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.unitask",
+            "expression": "2.0.0",
+            "define": "SHARED_UNITASK"
+        },
+        {
+            "name": "com.unity.purchasing",
+            "expression": "5.0.0",
+            "define": "SHARED_PURCHASING"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -57,6 +57,7 @@ namespace com.Plapamaru.Shared.UI
         private float _surroundingsDistance = 1f;
         private float? _surroundingsPitch;
         private float? _surroundingsOffsetY;
+        private Vector3 _surroundingsOffset;
         private SpriteRenderer _shadow;
         private Canvas _canvas;
         private float _yaw;
@@ -156,22 +157,21 @@ namespace com.Plapamaru.Shared.UI
             _surroundingsOffsetY = surroundings != null ? offsetY : null;
             _surroundingsDistance = surroundings != null ? Mathf.Max(0.1f, distanceScale) : 1f;
             _surroundingsPitch = surroundings != null ? pitch : null;
-            if (_surroundings != null && _surroundings != surroundings && _surroundings.parent == _pivot)
-                _surroundings.SetParent(null, true);
             _surroundings = surroundings;
             _surroundingsRadius = surroundings != null ? Mathf.Max(0f, radius) : 0f;
             _surroundingsLayers = surroundings != null ? layers : 0;
             if (surroundings == null)
             {
-                if (_camera != null)
+                if (_model != null)
+                    Frame();
+                else if (_camera != null)
                     _camera.cullingMask = 1 << _layer;
                 return;
             }
             EnsureStage();
-            surroundings.SetParent(_pivot, false);
-            surroundings.localRotation = Quaternion.identity;
             if (_model != null)
                 Frame();
+            ApplyYaw();
         }
 
         public void Clear()
@@ -306,8 +306,7 @@ namespace com.Plapamaru.Shared.UI
             _camera.nearClipPlane = _surroundings != null ? 0.3f : Mathf.Max(0.01f, distance - radius * 2f - halfHeight * 2f);
             _camera.farClipPlane = distance + Mathf.Max(radius, _surroundingsRadius) * 2f + halfHeight * 2f;
             _camera.cullingMask = (1 << _layer) | _surroundingsLayers;
-            if (_surroundings != null)
-                _surroundings.localPosition = new Vector3(0f, -halfHeight, 0f);
+            _surroundingsOffset = new Vector3(0f, -halfHeight, 0f);
         }
 
         private void PlaceShadow(Vector3 min, Vector3 max)
@@ -336,8 +335,11 @@ namespace com.Plapamaru.Shared.UI
         private void ApplyYaw()
         {
             _yaw = Mathf.Repeat(_yaw, 360f);
-            if (_pivot != null)
-                _pivot.localRotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (_pivot == null)
+                return;
+            _pivot.localRotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (_surroundings != null)
+                _surroundings.SetPositionAndRotation(_pivot.TransformPoint(_surroundingsOffset), _pivot.rotation);
         }
 
         private void UpdateTexture()

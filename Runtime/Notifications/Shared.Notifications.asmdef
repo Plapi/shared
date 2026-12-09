@@ -1,0 +1,25 @@
+{
+    "name": "Shared.Notifications",
+    "rootNamespace": "com.Plapamaru.Shared.Notifications",
+    "references": [
+        "Shared",
+        "Unity.Notifications.Android"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "SHARED_NOTIFICATIONS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.mobile.notifications",
+            "expression": "2.0.0",
+            "define": "SHARED_NOTIFICATIONS"
+        }
+    ],
+    "noEngineReferences": false
+}

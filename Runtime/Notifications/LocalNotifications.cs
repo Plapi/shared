@@ -1,0 +1,91 @@
+using System;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using Unity.Notifications.Android;
+#endif
+
+namespace com.Plapamaru.Shared.Notifications
+{
+    public enum NotificationPermission
+    {
+        NotAsked,
+        Pending,
+        Allowed,
+        Denied
+    }
+
+    public static class LocalNotifications
+    {
+        private static string _channelId;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private static PermissionRequest _request;
+#endif
+
+        public static bool IsSupported
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public static void Init(string channelId, string channelName, string channelDescription)
+        {
+            _channelId = channelId;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            AndroidNotificationCenter.RegisterNotificationChannel(new AndroidNotificationChannel(channelId, channelName, channelDescription, Importance.Default));
+#endif
+        }
+
+        public static NotificationPermission Permission
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if (_request != null && _request.Status == PermissionStatus.RequestPending)
+                    return NotificationPermission.Pending;
+                return AndroidNotificationCenter.UserPermissionToPost switch
+                {
+                    PermissionStatus.Allowed => NotificationPermission.Allowed,
+                    PermissionStatus.NotRequested => NotificationPermission.NotAsked,
+                    PermissionStatus.RequestPending => NotificationPermission.Pending,
+                    _ => NotificationPermission.Denied
+                };
+#else
+                return NotificationPermission.Allowed;
+#endif
+            }
+        }
+
+        public static void RequestPermission()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (_request == null || _request.Status != PermissionStatus.RequestPending)
+                _request = new PermissionRequest();
+#endif
+        }
+
+        public static void Schedule(string title, string text, DateTime fireTimeUtc, string smallIcon = null, string largeIcon = null)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            var notification = new AndroidNotification(title, text, DateTime.SpecifyKind(fireTimeUtc, DateTimeKind.Utc))
+            {
+                SmallIcon = string.IsNullOrEmpty(smallIcon) ? null : smallIcon,
+                LargeIcon = string.IsNullOrEmpty(largeIcon) ? null : largeIcon,
+                ShowTimestamp = true
+            };
+            AndroidNotificationCenter.SendNotification(notification, _channelId);
+#endif
+        }
+
+        public static void CancelAll()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            AndroidNotificationCenter.CancelAllNotifications();
+#endif
+        }
+    }
+}

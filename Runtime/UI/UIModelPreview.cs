@@ -58,6 +58,7 @@ namespace com.Plapamaru.Shared.UI
         private float? _surroundingsPitch;
         private float? _surroundingsOffsetY;
         private Vector3 _surroundingsOffset;
+        private bool _surroundingsTurn = true;
         private SpriteRenderer _shadow;
         private Canvas _canvas;
         private float _yaw;
@@ -152,8 +153,9 @@ namespace com.Plapamaru.Shared.UI
             UpdateTexture();
         }
 
-        public void SetSurroundings(Transform surroundings, float radius, int layers, float distanceScale = 1f, float? pitch = null, float? offsetY = null)
+        public void SetSurroundings(Transform surroundings, float radius, int layers, float distanceScale = 1f, float? pitch = null, float? offsetY = null, bool turnWithModel = true)
         {
+            _surroundingsTurn = turnWithModel;
             _surroundingsOffsetY = surroundings != null ? offsetY : null;
             _surroundingsDistance = surroundings != null ? Mathf.Max(0.1f, distanceScale) : 1f;
             _surroundingsPitch = surroundings != null ? pitch : null;
@@ -339,7 +341,7 @@ namespace com.Plapamaru.Shared.UI
                 return;
             _pivot.localRotation = Quaternion.Euler(0f, _yaw, 0f);
             if (_surroundings != null)
-                _surroundings.SetPositionAndRotation(_pivot.TransformPoint(_surroundingsOffset), _pivot.rotation);
+                _surroundings.SetPositionAndRotation(_pivot.TransformPoint(_surroundingsOffset), _surroundingsTurn ? _pivot.rotation : _stage.rotation);
         }
 
         private void UpdateTexture()

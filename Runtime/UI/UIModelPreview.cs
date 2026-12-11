@@ -72,6 +72,23 @@ namespace com.Plapamaru.Shared.UI
         public Transform Surroundings => _surroundings;
         public Camera Camera => _camera;
 
+        public float FieldOfView
+        {
+            get => _fieldOfView;
+            set
+            {
+                _fieldOfView = value;
+                if (_model != null)
+                    Frame();
+            }
+        }
+
+        public float StartYaw
+        {
+            get => _startYaw;
+            set => _startYaw = value;
+        }
+
         public float Yaw
         {
             get => _yaw;

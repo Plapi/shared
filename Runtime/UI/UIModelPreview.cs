@@ -6,13 +6,15 @@ using UnityEngine.UI;
 namespace com.Plapamaru.Shared.UI
 {
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(RawImage))]
+    [RequireComponent(typeof(RectTransform))]
     [AddComponentMenu("UI/Model Preview")]
     public class UIModelPreview : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         private const int FitSides = 24;
         private const int MaxTextureSize = 2048;
         private const float FlickWindow = 0.08f;
+        private const float TextureDepth = -100f;
+        private const float ScreenDepth = 100f;
 
         [Tooltip("Layer of the preview stage. The model is moved to it and the preview camera renders only it.")]
         [SerializeField] private int _layer;
@@ -57,10 +59,12 @@ namespace com.Plapamaru.Shared.UI
         private float _surroundingsDistance = 1f;
         private float? _surroundingsPitch;
         private float? _surroundingsOffsetY;
+        private float _surroundingsOffsetX;
         private Vector3 _surroundingsOffset;
         private bool _surroundingsTurn = true;
         private SpriteRenderer _shadow;
         private Canvas _canvas;
+        private Vector2? _frameSize;
         private float _yaw;
         private float _velocity;
         private float _idle;
@@ -71,6 +75,9 @@ namespace com.Plapamaru.Shared.UI
         public GameObject Model => _model;
         public Transform Surroundings => _surroundings;
         public Camera Camera => _camera;
+        public bool RendersToScreen => Image == null;
+
+        private RawImage Image => _image != null ? _image : _image = GetComponent<RawImage>();
 
         public float FieldOfView
         {
@@ -78,6 +85,19 @@ namespace com.Plapamaru.Shared.UI
             set
             {
                 _fieldOfView = value;
+                if (_model != null)
+                    Frame();
+            }
+        }
+
+        public Vector2? FrameSize
+        {
+            get => _frameSize;
+            set
+            {
+                if (_frameSize == value)
+                    return;
+                _frameSize = value;
                 if (_model != null)
                     Frame();
             }
@@ -97,11 +117,6 @@ namespace com.Plapamaru.Shared.UI
                 _yaw = value;
                 ApplyYaw();
             }
-        }
-
-        private void Awake()
-        {
-            _image = GetComponent<RawImage>();
         }
 
         private void OnEnable()
@@ -170,8 +185,9 @@ namespace com.Plapamaru.Shared.UI
             UpdateTexture();
         }
 
-        public void SetSurroundings(Transform surroundings, float radius, int layers, float distanceScale = 1f, float? pitch = null, float? offsetY = null, bool turnWithModel = true)
+        public void SetSurroundings(Transform surroundings, float radius, int layers, float distanceScale = 1f, float? pitch = null, float? offsetY = null, bool turnWithModel = true, float offsetX = 0f)
         {
+            _surroundingsOffsetX = surroundings != null ? offsetX : 0f;
             _surroundingsTurn = turnWithModel;
             _surroundingsOffsetY = surroundings != null ? offsetY : null;
             _surroundingsDistance = surroundings != null ? Mathf.Max(0.1f, distanceScale) : 1f;
@@ -200,8 +216,8 @@ namespace com.Plapamaru.Shared.UI
             _model = null;
             if (_camera != null)
                 _camera.enabled = false;
-            if (_image != null)
-                _image.enabled = false;
+            if (Image != null)
+                Image.enabled = false;
         }
 
         public void OnBeginDrag(PointerEventData eventData)
@@ -256,7 +272,7 @@ namespace com.Plapamaru.Shared.UI
             _camera.fieldOfView = _fieldOfView;
             _camera.allowHDR = false;
             _camera.useOcclusionCulling = false;
-            _camera.depth = -100f;
+            _camera.depth = RendersToScreen ? ScreenDepth : TextureDepth;
         }
 
         private void Frame()
@@ -289,7 +305,13 @@ namespace com.Plapamaru.Shared.UI
             float radius = 0f;
             foreach (Vector3 point in points)
                 radius = Mathf.Max(radius, new Vector2(point.x - center.x, point.z - center.z).magnitude);
-            _model.transform.localPosition = new Vector3(-center.x, -center.y, -center.z);
+            float halfHeight = (max.y - min.y) * 0.5f;
+            if (_frameSize.HasValue)
+            {
+                radius = _frameSize.Value.x;
+                halfHeight = _frameSize.Value.y * 0.5f;
+            }
+            _model.transform.localPosition = new Vector3(-center.x, -min.y - halfHeight, -center.z);
 
             Quaternion rotation = Quaternion.Euler(_surroundingsPitch ?? _pitch, 0f, 0f);
             Quaternion inverse = Quaternion.Inverse(rotation);
@@ -299,7 +321,6 @@ namespace com.Plapamaru.Shared.UI
             float frame = 1f - 2f * _padding;
             float tanV = tanFullV * frame;
             float tanH = tanFullV * aspect * frame;
-            float halfHeight = (max.y - min.y) * 0.5f;
             float maxH = float.MinValue, minH = float.MaxValue, maxV = float.MinValue, minV = float.MaxValue, minZ = float.MaxValue, maxZ = float.MinValue;
             for (int i = 0; i < FitSides; i++)
             {
@@ -319,7 +340,8 @@ namespace com.Plapamaru.Shared.UI
             float distance = Mathf.Max((maxH - minH) / (2f * tanH), (maxV - minV) / (2f * tanV));
             float depth = (minZ + maxZ) * 0.5f + distance;
             distance *= _surroundingsDistance;
-            var position = new Vector3((maxH + minH) * 0.5f, (maxV + minV) * 0.5f - (_surroundingsOffsetY ?? _offsetY) * 2f * depth * _surroundingsDistance * tanFullV, -distance);
+            float frameHeight = 2f * depth * _surroundingsDistance * tanFullV;
+            var position = new Vector3((maxH + minH) * 0.5f - _surroundingsOffsetX * frameHeight * aspect, (maxV + minV) * 0.5f - (_surroundingsOffsetY ?? _offsetY) * frameHeight, -distance);
             _camera.transform.SetLocalPositionAndRotation(rotation * position, rotation);
             _camera.fieldOfView = _fieldOfView;
             _camera.nearClipPlane = _surroundings != null ? 0.3f : Mathf.Max(0.01f, distance - radius * 2f - halfHeight * 2f);
@@ -363,8 +385,12 @@ namespace com.Plapamaru.Shared.UI
 
         private void UpdateTexture()
         {
-            if (_image == null)
+            if (RendersToScreen)
+            {
+                if (_model != null && _camera != null)
+                    Frame();
                 return;
+            }
             if (_model == null || _camera == null)
             {
                 _image.enabled = false;

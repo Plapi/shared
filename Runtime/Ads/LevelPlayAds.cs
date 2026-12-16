@@ -23,11 +23,17 @@ namespace com.Plapamaru.Shared.Ads
         private bool _showing;
         private int _loadFailures;
         private int _initFailures;
+        private string _interstitialAdUnitId;
+        private LevelPlayInterstitialAd _interstitial;
+        private bool _loadingInterstitial;
+        private bool _showingInterstitial;
+        private int _interstitialLoadFailures;
 
         public static event Action<AdImpression> Impression;
 
         public bool IsInitialized => _initialized;
         public bool IsRewardedReady => _rewarded != null && _rewarded.IsAdReady();
+        public bool IsInterstitialReady => _interstitial != null && _interstitial.IsAdReady();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -54,6 +60,7 @@ namespace com.Plapamaru.Shared.Ads
             if (_initialized)
             {
                 CreateRewarded();
+                CreateInterstitial();
                 return;
             }
             if (!_listening)
@@ -121,6 +128,52 @@ namespace com.Plapamaru.Shared.Ads
             return rewarded;
         }
 
+        public void EnableInterstitial(string adUnitId)
+        {
+            _interstitialAdUnitId = adUnitId;
+            if (_initialized)
+                CreateInterstitial();
+        }
+
+        public async UniTask<bool> ShowInterstitial(CancellationToken cancellationToken)
+        {
+            if (_interstitial == null || _showingInterstitial)
+                return false;
+            if (!_interstitial.IsAdReady())
+            {
+                LoadInterstitial();
+                return false;
+            }
+
+            var ad = _interstitial;
+            var shown = true;
+            var closed = new UniTaskCompletionSource();
+            Action<LevelPlayAdInfo> onClosed = _ => closed.TrySetResult();
+            Action<LevelPlayAdInfo, LevelPlayAdError> onDisplayFailed = (_, error) =>
+            {
+                Debug.LogWarning($"Interstitial ad failed to display: {error}");
+                shown = false;
+                closed.TrySetResult();
+            };
+            ad.OnAdClosed += onClosed;
+            ad.OnAdDisplayFailed += onDisplayFailed;
+            _showingInterstitial = true;
+            try
+            {
+                ad.ShowAd();
+                await closed.Task.AttachExternalCancellation(cancellationToken);
+            }
+            finally
+            {
+                ad.OnAdClosed -= onClosed;
+                ad.OnAdDisplayFailed -= onDisplayFailed;
+                _showingInterstitial = false;
+                if (_interstitial == ad)
+                    LoadInterstitial();
+            }
+            return shown;
+        }
+
         private void StartInit()
         {
             _initStarted = true;
@@ -134,6 +187,7 @@ namespace com.Plapamaru.Shared.Ads
             if (_testSuite)
                 LevelPlay.LaunchTestSuite();
             CreateRewarded();
+            CreateInterstitial();
         }
 
         private void OnInitFailed(LevelPlayInitError error)
@@ -191,6 +245,46 @@ namespace com.Plapamaru.Shared.Ads
             Load();
         }
 
+        private void CreateInterstitial()
+        {
+            if (_interstitial != null || string.IsNullOrEmpty(_interstitialAdUnitId))
+                return;
+            _interstitial = new LevelPlayInterstitialAd(_interstitialAdUnitId);
+            _interstitial.OnAdLoaded += OnInterstitialLoaded;
+            _interstitial.OnAdLoadFailed += OnInterstitialLoadFailed;
+            _interstitial.OnAdImpressionDataReady += OnImpressionDataReady;
+            LoadInterstitial();
+        }
+
+        private void LoadInterstitial()
+        {
+            if (_interstitial == null || _loadingInterstitial || _showingInterstitial || _interstitial.IsAdReady())
+                return;
+            _loadingInterstitial = true;
+            _interstitial.LoadAd();
+        }
+
+        private void OnInterstitialLoaded(LevelPlayAdInfo info)
+        {
+            _loadingInterstitial = false;
+            _interstitialLoadFailures = 0;
+        }
+
+        private void OnInterstitialLoadFailed(LevelPlayAdError error)
+        {
+            _loadingInterstitial = false;
+            Debug.LogWarning($"Interstitial ad failed to load: {error}");
+            RetryLoadInterstitial().Forget();
+        }
+
+        private async UniTaskVoid RetryLoadInterstitial()
+        {
+            var delay = RetryDelays[Mathf.Min(_interstitialLoadFailures++, RetryDelays.Length - 1)];
+            if (await UniTask.Delay(TimeSpan.FromSeconds(delay), DelayType.Realtime, cancellationToken: destroyCancellationToken).SuppressCancellationThrow())
+                return;
+            LoadInterstitial();
+        }
+
         private static void OnImpressionDataReady(LevelPlayImpressionData data)
         {
             if (data == null)
@@ -206,6 +300,14 @@ namespace com.Plapamaru.Shared.Ads
             {
                 LevelPlay.OnInitSuccess -= OnInitSuccess;
                 LevelPlay.OnInitFailed -= OnInitFailed;
+            }
+            if (_interstitial != null)
+            {
+                _interstitial.OnAdLoaded -= OnInterstitialLoaded;
+                _interstitial.OnAdLoadFailed -= OnInterstitialLoadFailed;
+                _interstitial.OnAdImpressionDataReady -= OnImpressionDataReady;
+                _interstitial.DestroyAd();
+                _interstitial = null;
             }
             if (_rewarded == null)
                 return;

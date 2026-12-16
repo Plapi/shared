@@ -12,6 +12,7 @@ namespace com.Plapamaru.Shared.Purchasing
         private static readonly float[] RetryDelays = { 2f, 4f, 8f, 16f, 32f, 64f };
 
         private readonly List<StorePurchase> _unclaimed = new List<StorePurchase>();
+        private readonly HashSet<string> _owned = new HashSet<string>();
         private StoreController _store;
         private List<ProductDefinition> _definitions;
         private UniTaskCompletionSource<PurchaseResult> _buying;
@@ -22,18 +23,17 @@ namespace com.Plapamaru.Shared.Purchasing
 
         public event Action ProductsChanged;
         public event Action Unclaimed;
+        public event Action OwnedChanged;
 
-        public void Init(IReadOnlyList<string> consumableIds)
+        public void Init(IReadOnlyList<string> consumableIds, IReadOnlyList<string> nonConsumableIds = null)
         {
             if (_store != null)
                 return;
             _definitions = new List<ProductDefinition>();
             var seen = new HashSet<string>();
-            foreach (var id in consumableIds)
-            {
-                if (!string.IsNullOrEmpty(id) && seen.Add(id))
-                    _definitions.Add(new ProductDefinition(id, ProductType.Consumable));
-            }
+            AddDefinitions(consumableIds, ProductType.Consumable, seen);
+            if (nonConsumableIds != null)
+                AddDefinitions(nonConsumableIds, ProductType.NonConsumable, seen);
             _store = UnityIAPServices.StoreController();
             _store.OnStoreConnected += OnStoreConnected;
             _store.OnStoreDisconnected += OnStoreDisconnected;
@@ -47,6 +47,11 @@ namespace com.Plapamaru.Shared.Purchasing
             _store.OnPurchaseDeferred += OnPurchaseDeferred;
             _store.SetStoreReconnectionRetryPolicyOnDisconnection(new ExponentialBackOffRetryPolicy());
             Connect(destroyCancellationToken).Forget();
+        }
+
+        public bool Owns(string productId)
+        {
+            return !string.IsNullOrEmpty(productId) && _owned.Contains(productId);
         }
 
         public string Price(string productId)
@@ -89,6 +94,15 @@ namespace com.Plapamaru.Shared.Purchasing
         {
             if (_store != null && purchase != null)
                 _store.ConfirmPurchase(purchase.Order);
+        }
+
+        private void AddDefinitions(IReadOnlyList<string> ids, ProductType type, HashSet<string> seen)
+        {
+            foreach (var id in ids)
+            {
+                if (!string.IsNullOrEmpty(id) && seen.Add(id))
+                    _definitions.Add(new ProductDefinition(id, type));
+            }
         }
 
         private Product FindProduct(string productId)
@@ -135,6 +149,18 @@ namespace com.Plapamaru.Shared.Purchasing
 
         private void OnPurchasesFetched(Orders orders)
         {
+            var changed = false;
+            foreach (var order in orders.ConfirmedOrders)
+            {
+                foreach (var item in order.CartOrdered.Items())
+                {
+                    var definition = item.Product?.definition;
+                    if (definition != null && definition.type == ProductType.NonConsumable)
+                        changed |= _owned.Add(definition.id);
+                }
+            }
+            if (changed)
+                OwnedChanged?.Invoke();
         }
 
         private void OnPurchasesFetchFailed(PurchasesFetchFailureDescription failure)

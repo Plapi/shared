@@ -77,6 +77,17 @@ namespace com.Plapamaru.Shared.Ads
             StartInit();
         }
 
+        public async UniTask<bool> WaitForRewarded(float timeout, CancellationToken cancellationToken)
+        {
+            if (IsRewardedReady)
+                return true;
+            Load();
+            await UniTask.WaitUntil(() => IsRewardedReady, cancellationToken: cancellationToken)
+                .TimeoutWithoutException(TimeSpan.FromSeconds(timeout), DelayType.Realtime);
+            cancellationToken.ThrowIfCancellationRequested();
+            return IsRewardedReady;
+        }
+
         public async UniTask<bool> ShowRewarded(float readyTimeout, CancellationToken cancellationToken)
         {
             if (_rewarded == null || _showing)

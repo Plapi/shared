@@ -10,6 +10,7 @@ namespace com.Plapamaru.Shared.Purchasing
     public class UnityIAPStore : MonoBehaviour
     {
         private static readonly float[] RetryDelays = { 2f, 4f, 8f, 16f, 32f, 64f };
+        private const float BuyLoadTimeout = 5f;
 
         private readonly List<StorePurchase> _unclaimed = new List<StorePurchase>();
         private readonly HashSet<string> _owned = new HashSet<string>();
@@ -17,6 +18,9 @@ namespace com.Plapamaru.Shared.Purchasing
         private List<ProductDefinition> _definitions;
         private UniTaskCompletionSource<PurchaseResult> _buying;
         private string _buyingId;
+        private UniTaskCompletionSource _fetching;
+        private int _fetchFailures;
+        private bool _fetchRetryWaiting;
 
         public bool IsReady { get; private set; }
         public bool HasUnclaimed => _unclaimed.Count > 0;
@@ -63,7 +67,12 @@ namespace com.Plapamaru.Shared.Purchasing
         public async UniTask<PurchaseResult> Buy(string productId, CancellationToken cancellationToken)
         {
             var product = FindProduct(productId);
-            if (product == null || !product.availableToPurchase)
+            if (product is not { availableToPurchase: true })
+            {
+                await FetchMissingProducts(cancellationToken);
+                product = FindProduct(productId);
+            }
+            if (product is not { availableToPurchase: true })
                 return new PurchaseResult(PurchaseStatus.Unavailable, message: $"Product {productId} is not available");
             if (_buying != null)
                 return new PurchaseResult(PurchaseStatus.Failed, message: "Another purchase is in progress");
@@ -124,15 +133,60 @@ namespace com.Plapamaru.Shared.Purchasing
             }
         }
 
+        private UniTask FetchProducts()
+        {
+            if (_fetching != null)
+                return _fetching.Task;
+            if (_definitions.Count == 0 || _store.GetConnectionState() != ConnectionState.Connected)
+                return UniTask.CompletedTask;
+            var fetching = new UniTaskCompletionSource();
+            _fetching = fetching;
+            _store.FetchProducts(_definitions, new NoRetriesPolicy());
+            return fetching.Task;
+        }
+
+        private void FinishFetch()
+        {
+            var fetching = _fetching;
+            _fetching = null;
+            fetching?.TrySetResult();
+        }
+
+        private async UniTask FetchMissingProducts(CancellationToken cancellationToken)
+        {
+            if (_store == null || Application.internetReachability == NetworkReachability.NotReachable)
+                return;
+            var timeout = UniTask.Delay(TimeSpan.FromSeconds(BuyLoadTimeout), DelayType.Realtime, cancellationToken: cancellationToken);
+            await UniTask.WhenAny(FetchProducts(), timeout);
+        }
+
+        private async UniTaskVoid RetryFetch(CancellationToken cancellationToken)
+        {
+            if (_fetchRetryWaiting)
+                return;
+            _fetchRetryWaiting = true;
+            var delay = RetryDelays[Mathf.Min(_fetchFailures++, RetryDelays.Length - 1)];
+            var cancelled = await UniTask.Delay(TimeSpan.FromSeconds(delay), DelayType.Realtime, cancellationToken: cancellationToken).SuppressCancellationThrow();
+            _fetchRetryWaiting = false;
+            if (!cancelled && !IsReady)
+                FetchProducts().Forget();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused && _store != null && !IsReady)
+                FetchProducts().Forget();
+        }
+
         private void OnStoreConnected()
         {
-            if (_definitions.Count > 0)
-                _store.FetchProducts(_definitions, new ExponentialBackOffRetryPolicy());
+            FetchProducts().Forget();
         }
 
         private void OnStoreDisconnected(StoreConnectionFailureDescription failure)
         {
             Debug.LogWarning($"Store disconnected: {failure.Message}");
+            FinishFetch();
         }
 
         private void OnProductsFetched(List<Product> products)
@@ -140,11 +194,15 @@ namespace com.Plapamaru.Shared.Purchasing
             IsReady = true;
             ProductsChanged?.Invoke();
             _store.FetchPurchases();
+            FinishFetch();
         }
 
         private void OnProductsFetchFailed(ProductFetchFailed failure)
         {
             Debug.LogWarning($"Store products fetch failed ({failure.FailedFetchProducts.Count}): {failure.FailureReason}");
+            FinishFetch();
+            if (!IsReady)
+                RetryFetch(destroyCancellationToken).Forget();
         }
 
         private void OnPurchasesFetched(Orders orders)
@@ -221,6 +279,7 @@ namespace com.Plapamaru.Shared.Purchasing
         private void OnDestroy()
         {
             Finish(PurchaseStatus.Failed, "Store closed");
+            FinishFetch();
             if (_store == null)
                 return;
             _store.OnStoreConnected -= OnStoreConnected;

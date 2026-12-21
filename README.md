@@ -24,7 +24,7 @@ Read-only, via the Package Manager (`Packages/manifest.json`):
 ## Modules
 
 - `Singletons` – `Singleton<T>`, `MonoBehaviourSingleton<T>`, `ScriptableObjectSingleton<T>`
-- `Utilities` – `Bezier`, `Chaikin`, `GeometryUtils`, `RandomUtils`, `EnumUtils`, `StringUtils` (`FormatCompact`: 1.7k / 47.5k / 1.2M, one decimal below 100 of a unit, truncated, invariant culture), `GizmoUtils`, `Timer`, `PosAndRot`, `SerializedDateTime`, `ApplicationUtils.Quit()` (stops Play mode in the editor)
+- `Utilities` – `Bezier`, `Chaikin`, `GeometryUtils`, `RandomUtils`, `EnumUtils`, `StringUtils` (`FormatCompact`: 1.7k / 47.5k / 1.2M, one decimal below 100 of a unit, truncated, invariant culture), `GizmoUtils`, `Timer`, `PosAndRot`, `SerializedDateTime`, `ApplicationUtils.Quit()` (stops Play mode in the editor), `ShareSheet.ShareText(text)` (Android share sheet; returns false elsewhere, so the caller can copy the text instead)
 - `Extensions` – `Transform`, `GameObject`, `RectTransform`, `MonoBehaviour` (coroutine helpers), `Vector` extensions
 - `Pooling` – `PoolManager` (static `Get`/`Release` by prefab or registered id, prewarm, `Clear` a prefab's pool, edit-mode fallback), `IPoolable` spawn/despawn callbacks
 - `Debugging` – `GizmosController` (persistent gizmos by id, editor-only calls), `DebugFPS` on-screen counter

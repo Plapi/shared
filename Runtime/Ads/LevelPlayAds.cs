@@ -30,8 +30,11 @@ namespace com.Plapamaru.Shared.Ads
         private int _interstitialLoadFailures;
 
         public static event Action<AdImpression> Impression;
+        public static event Action<AdLoadError> LoadFailed;
 
         public bool IsInitialized => _initialized;
+        public AdLoadError? RewardedError { get; private set; }
+        public AdLoadError? InterstitialError { get; private set; }
         public bool IsRewardedReady => _rewarded != null && _rewarded.IsAdReady();
         public bool IsInterstitialReady => _interstitial != null && _interstitial.IsAdReady();
 
@@ -41,6 +44,7 @@ namespace com.Plapamaru.Shared.Ads
             _initStarted = false;
             _initialized = false;
             Impression = null;
+            LoadFailed = null;
         }
 
         public static void SetPrivacy(AdsPrivacy privacy)
@@ -194,6 +198,7 @@ namespace com.Plapamaru.Shared.Ads
         private void OnInitSuccess(LevelPlayConfiguration configuration)
         {
             _initialized = true;
+            RewardedError = null;
             Debug.Log("LevelPlay SDK initialized successfully");
             if (_testSuite)
                 LevelPlay.LaunchTestSuite();
@@ -204,6 +209,7 @@ namespace com.Plapamaru.Shared.Ads
         private void OnInitFailed(LevelPlayInitError error)
         {
             Debug.LogWarning($"LevelPlay initialization failed: {error.ErrorCode} {error.ErrorMessage}");
+            RewardedError = Report(RewardedError, new AdLoadError("init", error.ErrorCode, error.ErrorMessage));
             RetryInit().Forget();
         }
 
@@ -239,12 +245,14 @@ namespace com.Plapamaru.Shared.Ads
         {
             _loading = false;
             _loadFailures = 0;
+            RewardedError = null;
         }
 
         private void OnRewardedLoadFailed(LevelPlayAdError error)
         {
             _loading = false;
             Debug.LogWarning($"Rewarded ad failed to load: {error}");
+            RewardedError = Report(RewardedError, new AdLoadError("rewarded_video", error.ErrorCode, error.ErrorMessage));
             RetryLoad().Forget();
         }
 
@@ -279,12 +287,14 @@ namespace com.Plapamaru.Shared.Ads
         {
             _loadingInterstitial = false;
             _interstitialLoadFailures = 0;
+            InterstitialError = null;
         }
 
         private void OnInterstitialLoadFailed(LevelPlayAdError error)
         {
             _loadingInterstitial = false;
             Debug.LogWarning($"Interstitial ad failed to load: {error}");
+            InterstitialError = Report(InterstitialError, new AdLoadError("interstitial", error.ErrorCode, error.ErrorMessage));
             RetryLoadInterstitial().Forget();
         }
 
@@ -294,6 +304,13 @@ namespace com.Plapamaru.Shared.Ads
             if (await UniTask.Delay(TimeSpan.FromSeconds(delay), DelayType.Realtime, cancellationToken: destroyCancellationToken).SuppressCancellationThrow())
                 return;
             LoadInterstitial();
+        }
+
+        private static AdLoadError Report(AdLoadError? previous, AdLoadError error)
+        {
+            if (previous?.Format != error.Format || previous?.Code != error.Code)
+                LoadFailed?.Invoke(error);
+            return error;
         }
 
         private static void OnImpressionDataReady(LevelPlayImpressionData data)

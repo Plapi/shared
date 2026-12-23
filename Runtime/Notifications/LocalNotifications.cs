@@ -68,16 +68,31 @@ namespace com.Plapamaru.Shared.Notifications
 #endif
         }
 
-        public static void Schedule(string title, string text, DateTime fireTimeUtc, string smallIcon = null, string largeIcon = null)
+        public static void Schedule(string title, string text, DateTime fireTimeUtc, string smallIcon = null, string largeIcon = null, string data = null)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             var notification = new AndroidNotification(title, text, DateTime.SpecifyKind(fireTimeUtc, DateTimeKind.Utc))
             {
                 SmallIcon = string.IsNullOrEmpty(smallIcon) ? null : smallIcon,
                 LargeIcon = string.IsNullOrEmpty(largeIcon) ? null : largeIcon,
-                ShowTimestamp = true
+                ShowTimestamp = true,
+                IntentData = data ?? string.Empty
             };
             AndroidNotificationCenter.SendNotification(notification, _channelId);
+#endif
+        }
+
+        public static bool TryGetOpened(out int id, out string data)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            var opened = AndroidNotificationCenter.GetLastNotificationIntent();
+            id = opened?.Id ?? 0;
+            data = opened?.Notification.IntentData;
+            return opened != null;
+#else
+            id = 0;
+            data = null;
+            return false;
 #endif
         }
 

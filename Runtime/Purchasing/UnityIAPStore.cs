@@ -64,6 +64,12 @@ namespace com.Plapamaru.Shared.Purchasing
             return product != null && product.availableToPurchase ? product.metadata?.localizedPriceString : null;
         }
 
+        public decimal? PriceValue(string productId)
+        {
+            var product = FindProduct(productId);
+            return product != null && product.availableToPurchase ? product.metadata?.localizedPrice : null;
+        }
+
         public async UniTask<PurchaseResult> Buy(string productId, CancellationToken cancellationToken)
         {
             var product = FindProduct(productId);

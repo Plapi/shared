@@ -40,6 +40,7 @@ Never import: paid Asset Store code (OSA, MantisLOD), vendored third-party libs 
 - Android `VIBRATE` is added by `AndroidVibratePermission` (`IPostGenerateGradleAndroidProject`, UTF-8 without BOM); `AndroidProjectFilesModifier.UnityLibraryManifest` is internal in 6000.6.
 - `DeviceRegion`: Android prefers SIM / network country over `Locale.getDefault()` (many phones run `en_US`); the editor's Mono culture is always `en-US`, so the macOS editor reads `defaults read -g AppleLocale` (`rg=` override first).
 - `InAppReview` gets Java task callbacks on an Android thread, so it only writes volatile state there; callers poll `PrepareState` / `LaunchState` on the main thread. Play review 2.x tasks are `com.google.android.gms.tasks.Task`. Not yet tested on a device.
+- `InstallReferrer` follows the same pattern as `InAppReview`: Java callbacks only write volatile state. Not yet tested on a device.
 - `GizmosController` draw calls are `[Conditional("UNITY_EDITOR")]`.
 - `AudioMixer.SetFloat` is ignored in `Awake`, so `AudioManager` applies volumes in `Start`. It never saves volumes; the game persists them and calls `SetVolume`.
 - `UIPressScale` ignores pointer exit on purpose: shrinking the raycast target would fire exit/enter at its edges and jitter.

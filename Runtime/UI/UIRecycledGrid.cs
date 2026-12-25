@@ -118,7 +118,10 @@ namespace com.Plapamaru.Shared.UI
                 if (_visible.TryGetValue(i, out var item))
                 {
                     if (rebind)
+                    {
+                        Place(item, i);
                         _bind(item, i);
+                    }
                     continue;
                 }
 

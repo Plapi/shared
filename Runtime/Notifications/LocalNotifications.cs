@@ -10,7 +10,8 @@ namespace com.Plapamaru.Shared.Notifications
         NotAsked,
         Pending,
         Allowed,
-        Denied
+        Denied,
+        Blocked
     }
 
     public static class LocalNotifications
@@ -52,10 +53,23 @@ namespace com.Plapamaru.Shared.Notifications
                     PermissionStatus.Allowed => NotificationPermission.Allowed,
                     PermissionStatus.NotRequested => NotificationPermission.NotAsked,
                     PermissionStatus.RequestPending => NotificationPermission.Pending,
+                    PermissionStatus.NotificationsBlockedForApp => NotificationPermission.Blocked,
                     _ => NotificationPermission.Denied
                 };
 #else
                 return NotificationPermission.Allowed;
+#endif
+            }
+        }
+
+        public static bool CanAskAgain
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return AndroidNotificationCenter.ShouldShowPermissionToPostRationale;
+#else
+                return false;
 #endif
             }
         }
@@ -65,6 +79,13 @@ namespace com.Plapamaru.Shared.Notifications
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (_request == null || _request.Status != PermissionStatus.RequestPending)
                 _request = new PermissionRequest();
+#endif
+        }
+
+        public static void OpenSettings()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            AndroidNotificationCenter.OpenNotificationSettings();
 #endif
         }
 

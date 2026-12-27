@@ -74,7 +74,7 @@ namespace com.Plapamaru.Shared.UI
             {
                 Text.ForceMeshUpdate();
 
-                var preferredWidth = Text.GetPreferredValues(Text.text, Mathf.Infinity, CachedRectTransform.rect.height).x;
+                var preferredWidth = Text.GetPreferredValues(Text.textPreprocessor?.PreprocessText(Text.text) ?? Text.text, Mathf.Infinity, CachedRectTransform.rect.height).x;
                 var width = Mathf.Max(_minWidth, preferredWidth + _padding);
 
                 if (_maxWidth >= 0f)

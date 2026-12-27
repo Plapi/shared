@@ -1,0 +1,31 @@
+{
+    "name": "Shared.Localization.Text",
+    "rootNamespace": "com.Plapamaru.Shared.Localization",
+    "references": [
+        "Shared",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "SHARED_TMP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0",
+            "define": "SHARED_TMP"
+        },
+        {
+            "name": "com.unity.textmeshpro",
+            "expression": "3.0.0",
+            "define": "SHARED_TMP"
+        }
+    ],
+    "noEngineReferences": false
+}

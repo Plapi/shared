@@ -1,4 +1,7 @@
 using System;
+#if UNITY_IOS && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 using UnityEngine;
 
 namespace com.Plapamaru.Shared.Utilities
@@ -25,9 +28,17 @@ namespace com.Plapamaru.Shared.Utilities
                 Debug.LogWarning($"Share sheet failed: {e.Message}");
                 return false;
             }
+#elif UNITY_IOS && !UNITY_EDITOR
+            return PlapamaruShare_Text(text);
 #else
             return false;
 #endif
         }
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool PlapamaruShare_Text([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+#endif
     }
 }

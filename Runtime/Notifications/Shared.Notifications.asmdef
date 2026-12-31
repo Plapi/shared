@@ -3,7 +3,8 @@
     "rootNamespace": "com.Plapamaru.Shared.Notifications",
     "references": [
         "Shared",
-        "Unity.Notifications.Android"
+        "Unity.Notifications.Android",
+        "Unity.Notifications.iOS"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

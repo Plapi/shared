@@ -16,12 +16,19 @@ namespace com.Plapamaru.Shared.Review
         private static volatile InAppReviewState _prepareState;
         private static volatile InAppReviewState _launchState;
 
-        public static bool IsSupported => Application.platform == RuntimePlatform.Android;
+        public static bool IsSupported => Application.platform is RuntimePlatform.Android or RuntimePlatform.IPhonePlayer;
         public static InAppReviewState PrepareState => _prepareState;
         public static InAppReviewState LaunchState => _launchState;
 
+        public static string AppStoreId { get; set; }
+
+#if UNITY_IOS
+        public static string StoreUrl => string.IsNullOrEmpty(AppStoreId) ? null : $"itms-apps://apps.apple.com/app/id{AppStoreId}";
+        public static string WebStoreUrl => string.IsNullOrEmpty(AppStoreId) ? null : $"https://apps.apple.com/app/id{AppStoreId}";
+#else
         public static string StoreUrl => $"market://details?id={Application.identifier}";
         public static string WebStoreUrl => $"https://play.google.com/store/apps/details?id={Application.identifier}";
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -56,6 +63,8 @@ namespace com.Plapamaru.Shared.Review
                 Debug.LogWarning($"In-app review: prepare failed: {e.Message}");
                 _prepareState = InAppReviewState.Failed;
             }
+#elif UNITY_IOS && !UNITY_EDITOR
+            _prepareState = InAppReviewState.Done;
 #endif
         }
 
@@ -82,6 +91,11 @@ namespace com.Plapamaru.Shared.Review
                 _launchState = InAppReviewState.Failed;
                 return false;
             }
+#elif UNITY_IOS && !UNITY_EDITOR
+            _prepareState = InAppReviewState.Idle;
+            var asked = UnityEngine.iOS.Device.RequestStoreReview();
+            _launchState = asked ? InAppReviewState.Done : InAppReviewState.Failed;
+            return asked;
 #else
             return false;
 #endif
@@ -89,7 +103,13 @@ namespace com.Plapamaru.Shared.Review
 
         public static void OpenStore()
         {
-            Application.OpenURL(Application.platform == RuntimePlatform.Android ? StoreUrl : WebStoreUrl);
+            var url = Application.isMobilePlatform ? StoreUrl : WebStoreUrl;
+            if (string.IsNullOrEmpty(url))
+            {
+                Debug.LogWarning("Store page not opened: AppStoreId is not set");
+                return;
+            }
+            Application.OpenURL(url);
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR

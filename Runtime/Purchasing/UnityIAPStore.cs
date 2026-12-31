@@ -11,6 +11,7 @@ namespace com.Plapamaru.Shared.Purchasing
     {
         private static readonly float[] RetryDelays = { 2f, 4f, 8f, 16f, 32f, 64f };
         private const float BuyLoadTimeout = 5f;
+        private const float RestoreFetchTimeout = 10f;
 
         private readonly List<StorePurchase> _unclaimed = new List<StorePurchase>();
         private readonly HashSet<string> _owned = new HashSet<string>();
@@ -19,6 +20,7 @@ namespace com.Plapamaru.Shared.Purchasing
         private UniTaskCompletionSource<PurchaseResult> _buying;
         private string _buyingId;
         private UniTaskCompletionSource _fetching;
+        private UniTaskCompletionSource _purchasesFetched;
         private int _fetchFailures;
         private bool _fetchRetryWaiting;
 
@@ -95,6 +97,28 @@ namespace com.Plapamaru.Shared.Purchasing
                 if (_buying == buying)
                     _buying = null;
             }
+        }
+
+        public async UniTask<bool> Restore(CancellationToken cancellationToken)
+        {
+            if (!IsReady)
+                await FetchMissingProducts(cancellationToken);
+            if (!IsReady)
+                return false;
+            var fetched = new UniTaskCompletionSource();
+            var restored = new UniTaskCompletionSource<bool>();
+            _purchasesFetched = fetched;
+            _store.RestoreTransactions((success, error) =>
+            {
+                if (!success)
+                    Debug.LogWarning($"Store restore failed: {error}");
+                restored.TrySetResult(success);
+            });
+            if (!await restored.Task.AttachExternalCancellation(cancellationToken))
+                return false;
+            var timeout = UniTask.Delay(TimeSpan.FromSeconds(RestoreFetchTimeout), DelayType.Realtime, cancellationToken: cancellationToken);
+            await UniTask.WhenAny(fetched.Task, timeout);
+            return true;
         }
 
         public bool TryTakeUnclaimed(out StorePurchase purchase)
@@ -225,11 +249,13 @@ namespace com.Plapamaru.Shared.Purchasing
             }
             if (changed)
                 OwnedChanged?.Invoke();
+            _purchasesFetched?.TrySetResult();
         }
 
         private void OnPurchasesFetchFailed(PurchasesFetchFailureDescription failure)
         {
             Debug.LogWarning($"Store purchases fetch failed: {failure.Message}");
+            _purchasesFetched?.TrySetResult();
         }
 
         private void OnPurchasePending(PendingOrder order)

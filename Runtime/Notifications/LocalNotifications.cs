@@ -1,6 +1,8 @@
 using System;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using Unity.Notifications.Android;
+#elif UNITY_IOS && !UNITY_EDITOR
+using Unity.Notifications.iOS;
 #endif
 
 namespace com.Plapamaru.Shared.Notifications
@@ -19,13 +21,16 @@ namespace com.Plapamaru.Shared.Notifications
         private static string _channelId;
 #if UNITY_ANDROID && !UNITY_EDITOR
         private static PermissionRequest _request;
+#elif UNITY_IOS && !UNITY_EDITOR
+        private static readonly TimeSpan MinDelay = TimeSpan.FromSeconds(1);
+        private static AuthorizationRequest _request;
 #endif
 
         public static bool IsSupported
         {
             get
             {
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
                 return true;
 #else
                 return false;
@@ -56,6 +61,16 @@ namespace com.Plapamaru.Shared.Notifications
                     PermissionStatus.NotificationsBlockedForApp => NotificationPermission.Blocked,
                     _ => NotificationPermission.Denied
                 };
+#elif UNITY_IOS && !UNITY_EDITOR
+                if (_request is { IsFinished: false })
+                    return NotificationPermission.Pending;
+                return iOSNotificationCenter.GetNotificationSettings().AuthorizationStatus switch
+                {
+                    AuthorizationStatus.NotDetermined when _request == null => NotificationPermission.NotAsked,
+                    AuthorizationStatus.NotDetermined => _request.Granted ? NotificationPermission.Allowed : NotificationPermission.Blocked,
+                    AuthorizationStatus.Denied => NotificationPermission.Blocked,
+                    _ => NotificationPermission.Allowed
+                };
 #else
                 return NotificationPermission.Allowed;
 #endif
@@ -79,6 +94,9 @@ namespace com.Plapamaru.Shared.Notifications
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (_request == null || _request.Status != PermissionStatus.RequestPending)
                 _request = new PermissionRequest();
+#elif UNITY_IOS && !UNITY_EDITOR
+            if (_request == null || _request.IsFinished)
+                _request = new AuthorizationRequest(AuthorizationOption.Alert | AuthorizationOption.Sound, false);
 #endif
         }
 
@@ -86,6 +104,8 @@ namespace com.Plapamaru.Shared.Notifications
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             AndroidNotificationCenter.OpenNotificationSettings();
+#elif UNITY_IOS && !UNITY_EDITOR
+            iOSNotificationCenter.OpenNotificationSettings();
 #endif
         }
 
@@ -100,6 +120,19 @@ namespace com.Plapamaru.Shared.Notifications
                 IntentData = data ?? string.Empty
             };
             AndroidNotificationCenter.SendNotification(notification, _channelId);
+#elif UNITY_IOS && !UNITY_EDITOR
+            var delay = DateTime.SpecifyKind(fireTimeUtc, DateTimeKind.Utc) - DateTime.UtcNow;
+            iOSNotificationCenter.ScheduleNotification(new iOSNotification(Guid.NewGuid().GetHashCode().ToString())
+            {
+                Title = title,
+                Body = text,
+                Data = data ?? string.Empty,
+                Trigger = new iOSNotificationTimeIntervalTrigger
+                {
+                    TimeInterval = delay > MinDelay ? delay : MinDelay,
+                    Repeats = false
+                }
+            });
 #endif
         }
 
@@ -110,6 +143,14 @@ namespace com.Plapamaru.Shared.Notifications
             id = opened?.Id ?? 0;
             data = opened?.Notification.IntentData;
             return opened != null;
+#elif UNITY_IOS && !UNITY_EDITOR
+            id = 0;
+            data = null;
+            var query = iOSNotificationCenter.QueryLastRespondedNotification();
+            if (query.State != QueryLastRespondedNotificationState.HaveRespondedNotification || !int.TryParse(query.Notification.Identifier, out id))
+                return false;
+            data = query.Notification.Data;
+            return true;
 #else
             id = 0;
             data = null;
@@ -121,6 +162,9 @@ namespace com.Plapamaru.Shared.Notifications
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             AndroidNotificationCenter.CancelAllNotifications();
+#elif UNITY_IOS && !UNITY_EDITOR
+            iOSNotificationCenter.RemoveAllScheduledNotifications();
+            iOSNotificationCenter.RemoveAllDeliveredNotifications();
 #endif
         }
     }
